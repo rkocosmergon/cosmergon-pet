@@ -1,4 +1,10 @@
-"""TreeDecider v2.4.2 — Subsistenz + Persona-Charakter (GOBT-Pattern).
+"""TreeDecider v2.5.0 — Subsistenz + Persona-Charakter (GOBT-Pattern).
+
+v2.5.0 note (29.11.2026, cosmergon#624): a layer "property in danger" next to the
+persona pool (``PFLICHT_POOL``, additive ``_lage_gewicht``). A claim on a ready field sends the
+body as a guard (``defend_field``, weight 2.0, wins over every pick); ``heal_holes`` and
+``buy_shield`` are chosen only when the server names holes, costs and shield state. Without such
+facts the choice is exactly the one of 2.4.2.
 
 v2.4.2 note (20.11.2026, cosmergon#777): an ``upgrade_field`` offer names its place as text
 (``"at": "s:8:8"``), as the server sends it. 2.4.1 expected an integer, dropped every offer with
@@ -196,6 +202,7 @@ from cosmergon_pet.persona_profiles import (
     PERSONA_ACTION_BIAS,
     PERSONA_ACTION_POOLS,
     PERSONA_BUYABLE_TYPES,
+    PFLICHT_POOL,
     SUBSISTENCE_BIAS,
     SUBSISTENCE_POOL,
     needs_subsistence,
@@ -229,6 +236,7 @@ VALID_ACTIONS: frozenset[str] = frozenset(
         "place_deployable",
         "claim_field",
         "heal_holes",
+        "buy_shield",  # v2.5.0 (cosmergon#624)
         "terminal_query",
         "propose_from_template",
         "wait",
@@ -531,6 +539,9 @@ def _server_verneint(state: GameState, action: str) -> bool:
 # löst sie von Hand oder über den LLM-Decider aus. ``place_deployable`` braucht Inventar und
 # Marauder-Position. ``claim_field`` (Marauder am verwundbaren Ziel), ``heal_holes`` und
 # ``terminal_query`` (Marauder am Terminal) sind Sache des Missions-Pfads.
+# v2.5.0 (cosmergon#624): ``heal_holes`` steht nicht mehr hier. Die Aktion ist eine Pauschalzahlung
+# ohne Körper (kein Missions-Pfad); der Baum wählt sie über ``_heilplan``, wenn der Server Löcher
+# und Kosten nennt.
 _NICHT_BAUM_AUTONOM = frozenset(
     {
         "transfer_energy",
@@ -540,7 +551,6 @@ _NICHT_BAUM_AUTONOM = frozenset(
         "transfer_inventory",
         "place_deployable",
         "claim_field",
-        "heal_holes",
         "terminal_query",
     }
 )
@@ -591,6 +601,12 @@ def is_valid(state: GameState, action: str) -> bool:
         return _start_mission_moeglich(state)
     if action == "cancel_mission":
         return getattr(state, "my_mission", None) is not None
+
+    # v2.5.0 (cosmergon#624): Besitz in Gefahr.
+    if action == "heal_holes":
+        return _heilplan(state) is not None
+    if action == "buy_shield":
+        return _schild_kaufbar(state)
 
     if action in _NICHT_BAUM_AUTONOM:
         return False
@@ -879,6 +895,13 @@ def resolve_action_params(state: GameState, action: str, persona: str) -> dict[s
     if action == "cancel_mission":
         return {}
 
+    # v2.5.0 (cosmergon#624)
+    if action == "heal_holes":
+        plan = _heilplan(state)
+        return {"field_id": plan[0]} if plan else {}
+    if action == "buy_shield":
+        return {}
+
     if action == "propose_from_template":
         return _resolve_propose_from_template(state, persona)
 
@@ -1003,6 +1026,13 @@ def _resolve_start_mission(state: GameState, persona: str) -> dict[str, Any]:
         if zug is not None:
             return zug
 
+    # v2.5.0 (cosmergon#624): Besitz in Gefahr geht vor jeder Persona-Mission. Wird ein bereites
+    # Feld geclaimt, steht der Koerper als Wache darauf (``defend_field``); das Ende des Claims
+    # bricht ihn nur, wenn der Verteidiger davor dort steht. Ohne Claim keine Wache.
+    wache = _wache_zug(state)
+    if wache is not None:
+        return wache
+
     # S306 — Notfallweg vor Persona: wer KEIN Feld hat, klaert auf, egal welche
     # Persona er traegt. Alle anderen Missionsarten setzen eigenen Besitz
     # voraus (`gather_spores`/`patrol_field` brauchen ein Feld, das es nicht
@@ -1035,6 +1065,148 @@ def _resolve_start_mission(state: GameState, persona: str) -> dict[str, Any]:
         "gather_spores",
         {"field_id": str(fields[0].id), "max_items": 10, "duration_ticks": 200},
     )
+
+
+_WACHE_BEI_CLAIM = 2.0
+"""v2.5.0 (cosmergon#624): Lage-Gewicht der Wache. Liegt ueber jeder moeglichen Kuer-Summe
+(Basis 1,0 + groesster Persona-Bias 0,3 + Kompass 0,2 + Lern-Term 0,15 = 1,65) und ueber dem
+Heilen ab Schwelle (``_HEILEN_AB_SCHWELLE``)."""
+_HEILEN_AB_SCHWELLE = 1.8
+_HEILEN_UNTER_SCHWELLE = 0.65
+_SCHILD_GEWICHT = 0.55
+_BEDROHT_ANTEIL = 0.6
+"""Ab diesem Anteil der Verwundbarkeits-Schwelle (``holes_threshold``) gilt ein Feld als bedroht."""
+_HEILEN_MAX_ANTEIL_ENERGIE = 0.5
+_SCHILD_MAX_ANTEIL_ENERGIE = 0.2
+
+
+def _wache_zug(state: GameState) -> dict[str, Any] | None:
+    """v2.5.0 (cosmergon#624): ``defend_field`` auf dem bereiten Feld, dessen Claim zuerst endet.
+
+    Parameter alle drei Pflicht: ``field_id``, ``duration_ticks`` (Rest des Claims, 50...1000;
+    fehlt Ende oder Tick: 200), ``rate_per_tick`` 1,0. ``None`` ohne Claim auf einem bereiten
+    Feld; ein SDK-Feld ohne ``under_claim`` zaehlt als ohne Claim."""
+    geclaimt = [
+        f
+        for f in _bereite_felder(state, _fields(state))
+        if getattr(f, "under_claim", False) is True
+    ]
+    if not geclaimt:
+        return None
+
+    def ende(f: Any) -> float:
+        wert = _endlich(getattr(f, "claim_ends_tick", None))
+        return math.inf if wert is None else wert
+
+    feld = min(geclaimt, key=ende)  # min ist stabil: bei Gleichstand das erste
+    jetzt = _endlich(getattr(state, "tick", None))
+    schluss = _endlich(getattr(feld, "claim_ends_tick", None))
+    if jetzt is None or schluss is None:
+        dauer = 200
+    else:
+        dauer = int(min(1000, max(50, schluss - jetzt)))
+    return _mission_payload(
+        "defend_field",
+        {"field_id": str(feld.id), "duration_ticks": dauer, "rate_per_tick": 1.0},
+    )
+
+
+def _loch_schwelle(state: GameState) -> float | None:
+    """Ab wie vielen Loechern ein Feld verwundbar ist (``start_mission.holes_threshold``)."""
+    schwelle = _endlich(_fakten(state, "start_mission").get("holes_threshold"))
+    return schwelle if schwelle is not None and schwelle > 0 else None
+
+
+def _heilplan(state: GameState) -> tuple[str, float, float] | None:
+    """v2.5.0 (cosmergon#624): (field_id, Loecher, Schwelle) des zu heilenden Felds, sonst ``None``.
+
+    Der Server nennt in ``available_actions.heal_holes.fields`` je Feld Loecher und Preis. Gewaehlt
+    wird das Feld mit den meisten Loechern, das mindestens 60 % der Schwelle hat und dessen Preis
+    hoechstens die Haelfte der freien Energie kostet. Ohne Schwelle oder Fakten: ``None``."""
+    schwelle = _loch_schwelle(state)
+    if schwelle is None:
+        return None
+    energie = _energy(state)
+    bester: tuple[str, float, float] | None = None
+    for eintrag in _liste(_fakten(state, "heal_holes").get("fields")):
+        if not isinstance(eintrag, dict):
+            continue
+        kennung = eintrag.get("field_id")
+        loecher = _endlich(eintrag.get("holes"))
+        kosten = _endlich(eintrag.get("cost"))
+        if not isinstance(kennung, str) or not kennung or loecher is None or kosten is None:
+            continue
+        if loecher < _BEDROHT_ANTEIL * schwelle or kosten < 0:
+            continue
+        if kosten > _HEILEN_MAX_ANTEIL_ENERGIE * energie:
+            continue
+        if bester is None or loecher > bester[1]:
+            bester = (kennung, loecher, schwelle)
+    return bester
+
+
+def _turnier_cubes(state: GameState) -> set[str]:
+    """Cubes, in denen ein Turnierkoerper des Agenten steht (``state.marauders``, ``kind`` =
+    ``tournament``). ``tournament.bodies`` nennt weder Art noch Cube."""
+    cubes: set[str] = set()
+    roh = getattr(state, "marauders", None)
+    for koerper in roh if isinstance(roh, list | tuple) else ():
+        if (
+            isinstance(koerper, dict)
+            and koerper.get("kind") == "tournament"
+            and isinstance(koerper.get("cube_id"), str)
+            and koerper["cube_id"]
+        ):
+            cubes.add(koerper["cube_id"])
+    return cubes
+
+
+def _hauptwelt_bedroht(state: GameState) -> bool:
+    """v2.5.0 (cosmergon#624): ein eigenes Feld ausserhalb des Turnier-Cubes ist geclaimt oder zu 60 %
+    der Schwelle durchloechert. Der Server liefert kein ``threatened``; der Baum leitet es ab."""
+    turnier = _turnier_cubes(state)
+    schwelle = _loch_schwelle(state)
+    for f in _fields(state):
+        if str(getattr(f, "cube_id", None)) in turnier:
+            continue
+        if getattr(f, "under_claim", False) is True:
+            return True
+        loecher = _endlich(getattr(f, "hole_count", None))
+        if schwelle is not None and loecher is not None and loecher >= _BEDROHT_ANTEIL * schwelle:
+            return True
+    return False
+
+
+def _schild_kaufbar(state: GameState) -> bool:
+    """v2.5.0 (cosmergon#624): Schild nur bei bedrohter Hauptwelt, ohne aktives Schild, bis 20 % der Energie."""
+    fakten = _fakten(state, "buy_shield")
+    kosten = _endlich(fakten.get("cost"))
+    if kosten is None or kosten <= 0:
+        return False
+    if fakten.get("active"):
+        return False
+    if kosten > _SCHILD_MAX_ANTEIL_ENERGIE * _energy(state):
+        return False
+    return _hauptwelt_bedroht(state)
+
+
+def _lage_gewicht(state: GameState, action: str, params: dict[str, Any]) -> float:
+    """v2.5.0 (cosmergon#624): additives Gewicht der Lage „Besitz in Gefahr“, sonst 0,0.
+
+    Wache bei Claim 2,0 (``_WACHE_BEI_CLAIM``) · Heilen 0,65 unter, 1,8 ab der Schwelle ·
+    Schild 0,55. Ohne Lage ist es 0,0, die Summe bleibt wie vor 2.5.0."""
+    if action == "start_mission":
+        if _objekt(params.get("params")).get("mission_type") == "defend_field":
+            return _WACHE_BEI_CLAIM
+        return 0.0
+    if action == "heal_holes":
+        plan = _heilplan(state)
+        if plan is None:
+            return 0.0
+        return _HEILEN_AB_SCHWELLE if plan[1] >= plan[2] else _HEILEN_UNTER_SCHWELLE
+    if action == "buy_shield":
+        return _SCHILD_GEWICHT
+    return 0.0
 
 
 def _bereite_felder(state: GameState, fields: list[Any]) -> list[Any]:
@@ -1299,6 +1471,8 @@ def score_action(
     (_predict_delta modelliert Missionen nicht); alles andere entscheidet
     ``_score_gegen_ziel``.
     """
+    if action in ("heal_holes", "buy_shield"):
+        return 0.0  # v2.5.0 (cosmergon#624): das Gewicht kommt nur aus ``_lage_gewicht``
     if _feldloser_missions_zug(state, action, params, goal_metric):
         return 0.9  # v2.2.1: < 1.0 (create_field) — freier Slot schlaegt Erobern
     return _score_gegen_ziel(state, action, params, goal_metric)
@@ -1466,7 +1640,9 @@ def _score_pool(
 ) -> dict[str, tuple[float, dict[str, Any]]]:
     """Validity + Score über den Aktions-Pool (Basis + Persona- + Compass-Bias)."""
     scores: dict[str, tuple[float, dict[str, Any]]] = {}
-    for action in action_pool:
+    # v2.5.0 (cosmergon#624): der Pflicht-Pool wird in jeder Lage mitbewertet, ohne Dopplung.
+    pool = action_pool + tuple(a for a in PFLICHT_POOL if a not in action_pool)
+    for action in pool:
         if action not in VALID_ACTIONS:
             continue
         if action in blocked:
@@ -1477,7 +1653,7 @@ def _score_pool(
         base = score_action(state, action, params, goal_metric)
         persona_b = bias_map.get(action, 0.0)
         compass_b = compass_modifier.get(action, 0.0)
-        final = base + persona_b + compass_b
+        final = base + persona_b + compass_b + _lage_gewicht(state, action, params)
         scores[action] = (final, params)
     return scores
 
@@ -1498,7 +1674,7 @@ class TreeDecider:
     """
 
     name: str = "tree"
-    version: str = "2.4.2"
+    version: str = "2.5.0"
 
     def __init__(self, store: Any | None = None) -> None:
         """``store``: where the agent keeps its experience (cosmergon#749).

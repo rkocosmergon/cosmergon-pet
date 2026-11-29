@@ -34,7 +34,7 @@ jobs:
       # gruener Lauf sagte weniger, als er zu sagen schien. Seit 0.8.18 haelt das
       # tests/test_sdk_untergrenze.py fest (cos20 #492).
       - name: Install test deps
-        run: pip install "cosmergon-agent>=0.31.1" "pillow>=10.0.0" pytest pytest-asyncio pytest-cov
+        run: pip install "cosmergon-agent>=0.38.0" "pillow>=10.0.0" pytest pytest-asyncio pytest-cov
 
       - name: Run tests
         run: PYTHONPATH=src pytest tests/ -q

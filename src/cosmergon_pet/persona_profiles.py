@@ -256,6 +256,12 @@ in v2.0.0 erhalten. Trader = None (alle erlaubt). Diplomat darf preset
 für Goodwill-Tausch."""
 
 
+# v2.5.0 (cosmergon#624): Pflicht-Züge, die jede Persona und jede Lage mitbewertet — der Besitz
+# in Gefahr (Claim, Löcher, Schild). Ohne Lage (keine Server-Fakten) sind sie nicht gültig und
+# ihr Lage-Gewicht ist 0,0: die Wahl bleibt wie vor 2.5.0.
+PFLICHT_POOL: tuple[str, ...] = ("start_mission", "heal_holes", "buy_shield")
+
+
 # --- Compass-Bias-Modifier ---------------------------------------------------
 
 COMPASS_BIAS: dict[str, dict[str, float]] = {
@@ -269,6 +275,10 @@ COMPASS_BIAS: dict[str, dict[str, float]] = {
         "propose_contract": +0.2,
         "place_cells": +0.1,
         "create_field": -0.1,
+        # v2.5.0 (cosmergon#624): Löcher heilen und Schild kaufen. Eine Wache gibt es nur bei einem
+        # Claim (``decider._WACHE_BEI_CLAIM``), nie allein wegen des Kompasses.
+        "heal_holes": +0.2,
+        "buy_shield": +0.2,
     },
     "grow": {
         # Aggressive Expansion
@@ -393,6 +403,7 @@ __all__ = [
     "PERSONA_ACTION_BIAS",
     "PERSONA_ACTION_POOLS",
     "PERSONA_BUYABLE_TYPES",
+    "PFLICHT_POOL",
     "SUBSISTENCE_BIAS",
     "SUBSISTENCE_POOL",
     "needs_subsistence",

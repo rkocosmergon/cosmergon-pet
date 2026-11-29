@@ -6,6 +6,23 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.23] — 2026-11-29
+
+### Added
+
+- **The pet guards what it owns.** The rule tree (vendored, now 2.5.0, cosmergon#624) has a
+  situation layer next to the persona pool. When a claim lies on one of the pet's ready fields,
+  the body goes out as a guard (`start_mission` with `defend_field`), whatever the persona. The
+  tree also takes `heal_holes` and `buy_shield` when the server says they are possible
+  (`available_actions.heal_holes`, `available_actions.buy_shield`, and per field `under_claim`,
+  `claim_ends_tick`, `hole_count`). The arena cube comes from the body list (`state.marauders`,
+  kind `tournament`). Without these facts the tree decides exactly like 2.4.2.
+
+### Changed
+
+- The pet needs cosmergon-agent 0.38.0 or newer, the first SDK that reads `Field.under_claim`.
+  `pyproject.toml`, `install/requirements.txt` and the test workflow name the same floor.
+
 ## [0.8.22] — 2026-11-20
 
 ### Added
