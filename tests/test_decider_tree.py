@@ -87,6 +87,23 @@ async def test_solvent_fieldless_agent_takes_the_conquest_chain() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("bombs", "target"), [(3, "own-target"), (0, "joint-target")])
+async def test_fieldless_agent_captures_instead_of_only_opening(bombs: int, target: str) -> None:
+    """Rule tree 2.6.0: one capture mission does it all; without bombs it joins the others."""
+    facts = _fieldless_solvent_facts()
+    facts["start_mission"]["mega_bombs"] = bombs
+    facts["claim_field"] = {
+        "targets": [{"field_id": "own-target"}],
+        "joint_attack": {"field_id": "joint-target", "attackers": 58, "attackers_needed": 33},
+    }
+    state = _make_state(energy=11_449, fields=[], cubes=[], available_actions=facts)
+    action, params = await TreeDecider().decide(state)
+    assert action == "start_mission"
+    assert params["params"]["mission_type"] == "capture_field"
+    assert params["params"]["params"]["target_field_id"] == target
+
+
+@pytest.mark.asyncio
 async def test_free_slot_beats_conquest_despite_chain_facts() -> None:
     """Guard for the v2.2.1 ordering (0.9 < create_field): with a free and
     affordable build slot the fieldless special-case stays silent structurally
@@ -665,15 +682,15 @@ def test_feldloser_ohne_bomben_lootet_das_reichste_feld() -> None:
     assert inner["params"]["field_id"] == "loot-94de"
 
 
-def test_feldloser_mit_bomben_belagert_das_erste_ziel() -> None:
-    """Ab 3 Bomben wird belagert; die Folge-capture spawnt der Server."""
+def test_feldloser_mit_bomben_erobert_das_erste_ziel() -> None:
+    """Ab 3 Bomben wird erobert (Baum 2.6.0): Eine Mission öffnet, sprengt und hält."""
     from cosmergon_pet.decider_tree import resolve_action_params
 
     st = _landweg_zustand(
         bomben=3, ziele=[{"field_id": "ziel-052", "is_vulnerable": False}], loot_id="loot-94de"
     )
     inner = _draht(resolve_action_params(st, "start_mission", "diplomat"))
-    assert inner["mission_type"] == "siege_field"
+    assert inner["mission_type"] == "capture_field"
     assert inner["params"]["target_field_id"] == "ziel-052"
 
 

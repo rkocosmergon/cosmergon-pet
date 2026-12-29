@@ -1,4 +1,9 @@
-"""TreeDecider v2.5.0 — Subsistenz + Persona-Charakter (GOBT-Pattern).
+"""TreeDecider v2.6.0 — Subsistenz + Persona-Charakter (GOBT-Pattern).
+
+v2.6.0 note (29.12.2026, cosmergon#1238): an agent without a field starts ``capture_field`` instead of
+``siege_field``. A capture opens the field and breaks its walls by itself; a siege only opens it,
+and no capture follows. With fewer than three mega bombs it joins the largest joint attack if the
+server names one (``claim_field.joint_attack``), otherwise it collects as before.
 
 v2.5.0 note (29.11.2026, cosmergon#624): a layer "property in danger" next to the
 persona pool (``PFLICHT_POOL``, additive ``_lage_gewicht``). A claim on a ready field sends the
@@ -182,7 +187,7 @@ be re-vendored together — they form one logical unit. Bump Pet MINOR or
 MAJOR version when re-vendoring (this is Pet 0.2.0 — major bump because
 v2.0.0 architecture replaces v1.x first-match-tree).
 
-Source: docs/konzepte/konzept-decider-tree-v2.md (private cosmergon
+Source: docs/archive/konzepte/konzept-decider-tree-v2.md (private cosmergon
 repo, S171 5-voice panel + founder review 2026-05-08).
 """
 
@@ -831,7 +836,7 @@ def _kauf_absichten(state: GameState) -> tuple[str, ...] | None:
     if _fields(state) and vorrat < 3:
         wuensche.append("preset")
     # Bomben fuer die Feldlos-Kette: Ziele sichtbar und Arsenal < 3 (dieselbe
-    # Schwelle wie _feldlos_eroberungs_zug: siege ab 3) — der Kauf ist der
+    # Schwelle wie _feldlos_eroberungs_zug: capture ab 3) — der Kauf ist der
     # Beschleuniger des Sammelns, nicht sein Ersatz.
     bomben = _zahl(_fakten(state, "start_mission").get("mega_bombs"))
     if not _fields(state) and _ziele(state) and bomben < 3:
@@ -946,20 +951,28 @@ def _resolve_propose_contract(state: GameState, persona: str) -> dict[str, Any]:
 
 
 def _feldlos_eroberungs_zug(state: GameState) -> dict[str, Any] | None:
-    """v2.2.x: der situative Zug des Feldlosen — loot -> mega_bombs -> siege.
+    """Der situative Zug des Feldlosen — loot -> mega_bombs -> capture.
 
     None heisst: der Server nennt keine Landweg-Fakten (aelter als v1.64.143)
     — der Aufrufer faellt auf den S306-Scout-Weg zurueck. Schwelle 3 Bomben:
     eine reisst ~12 Loecher (verwundbar ab >5), zwei Reserven gegen Heilung.
+
+    v2.6.0 (cosmergon#1238): ``capture_field`` statt ``siege_field``. Die Eroberung
+    oeffnet und sprengt selbst; eine Belagerung oeffnet nur, und seit cosmergon#806
+    startet der Server danach keine Eroberung mehr. Ohne genug Bomben geht es zum
+    gemeinsamen Angriff, wenn einer laeuft (cosmergon#1237): Dort wird geschossen,
+    und beim Fall des Felds bekommt jeder Anwesende denselben Anteil.
     """
     sm_fakten = _fakten(state, "start_mission")
     bomben = _zahl(sm_fakten.get("mega_bombs"))
     ziele = _ziele(state)
     loot = _objekt(sm_fakten.get("richest_loot_field"))
-    if bomben >= 3 and ziele:
+    gemeinsam = _objekt(_fakten(state, "claim_field").get("joint_attack")).get("field_id")
+    ziel = ziele[0]["field_id"] if bomben >= 3 and ziele else gemeinsam
+    if ziel:
         return _mission_payload(
-            "siege_field",
-            {"target_field_id": str(ziele[0]["field_id"]), "deadline_ticks": 2000},
+            "capture_field",
+            {"target_field_id": str(ziel), "deadline_ticks": 2000, "lump_sum_reward": 100.0},
         )
     if loot.get("field_id"):
         return _mission_payload(
@@ -1016,8 +1029,7 @@ def _resolve_start_mission(state: GameState, persona: str) -> dict[str, Any]:
     # Ziel-IDs direkt im State (`available_actions.start_mission/.claim_field`).
     # Damit ist der Weg zurueck zu Besitz vollstaendig clientseitig planbar:
     # Loot sammeln (gather braucht KEIN eigenes Feld — nur Existenz des Ziels)
-    # -> mega_bombs -> siege_field; die Folge-capture spawnt der SERVER selbst
-    # (S240/S242), der Client muss die Kette nicht weiterfuehren.
+    # -> mega_bombs -> capture_field, eine Mission fuer alles (v2.6.0).
     # Schwelle 3 Bomben: eine reisst ~12 Loecher (verwundbar ab >5), zwei
     # Reserven gegen Heilung — Socket-still gelang die Kette mit 13, das
     # Minimum soll nicht Perfektion verlangen.
@@ -1674,7 +1686,7 @@ class TreeDecider:
     """
 
     name: str = "tree"
-    version: str = "2.5.0"
+    version: str = "2.6.0"
 
     def __init__(self, store: Any | None = None) -> None:
         """``store``: where the agent keeps its experience (cosmergon#749).

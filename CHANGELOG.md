@@ -6,6 +6,21 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.24] — 2026-12-29
+
+### Fixed
+
+- **A pet without a field takes one back.** The rule tree (vendored, now 2.6.0, cosmergon#1238)
+  starts `capture_field`, which opens a field, breaks through its walls and holds the core in one
+  mission. Until now it started `siege_field` and waited for a capture that the server no longer
+  starts by itself, so it opened fields for others.
+
+### Added
+
+- With fewer than three mega bombs the pet joins the largest joint attack, if the server names one
+  (`available_actions.claim_field.joint_attack`). Everyone present when the field falls gets an
+  equal share.
+
 ## [0.8.23] — 2026-11-29
 
 ### Added
