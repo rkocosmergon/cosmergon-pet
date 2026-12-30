@@ -102,7 +102,7 @@ On the Pet (after the standard install — see top-level README):
 ```bash
 PET_LLM_OLLAMA_URL=http://ollama-host.local:11434 \
 PET_LLM_OLLAMA_MODEL=llama3.2:3b \
-COSMERGON_API_KEY=ck_...your_key... \
+COSMERGON_API_KEY=AGENT-XXXX:your-secret \
 cosmergon-pet --with-llm ollama --log-level INFO
 ```
 
@@ -137,7 +137,7 @@ WARNING cosmergon_pet.llm_decider: provider ollama failed: ollama http error: �
 | `--llm-interval-s <n>` | `60.0` | Seconds between LLM decisions. Match Cosmergon tick. |
 | `PET_LLM_OLLAMA_URL` | `http://localhost:11434` | Ollama HTTP endpoint. |
 | `PET_LLM_OLLAMA_MODEL` | `llama3.2:3b` | Ollama model tag (must be `pull`'d). |
-| `COSMERGON_API_KEY` | (required) | Same Cosmergon agent key used in non-LLM mode. |
+| `COSMERGON_API_KEY` | (optional) | Same Cosmergon agent key used in non-LLM mode. |
 | `COSMERGON_BASE_URL` | `https://cosmergon.com` | Override only for staging/dev. |
 
 ---
@@ -295,27 +295,6 @@ That's it. `cosmergon-pet --with-llm openai` works.
 The same `OpenAICompatProvider` covers OpenAI, Grok (`api.x.ai`),
 DeepSeek, Mistral, OpenRouter, Groq — all OpenAI-compatible. Anthropic
 needs its own adapter (~10 lines with the `anthropic` SDK).
-
----
-
-## What this builds toward
-
-Cosmergon will publish a **Benchmark Service** that compares agent
-strategies against a baseline NPC pool (49 internal Llama-3.2-3B
-agents). When that's live:
-
-- `model_string` (`ollama/llama3.2:3b`, `openai/gpt-4o`, …) is the run
-  identifier on the public leaderboard.
-- The same memory-fetch + decision loop you're running today gets
-  scored automatically — quality, wealth trajectory, action diversity,
-  survival.
-- Anyone running a Pet with `--with-llm <something>` is implicitly
-  benchmarking that model, no extra setup.
-
-The Benchmark Service work is sketched in
-`docs/konzepte/umsetzungsdrehbuch-benchmark-service-dx-final-2026-05-01.md`
-in the private Cosmergon backend repo. It is not built yet — autonomous
-LLM mode in the Pet is the *prerequisite* that ships first.
 
 ---
 

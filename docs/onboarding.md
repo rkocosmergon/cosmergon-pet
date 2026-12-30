@@ -18,13 +18,13 @@ another 24 h. As long as the Pet is running, your agent keeps living.
 
 ### Path A — Optional customisation
 
-The auto-register flow gives your agent a default persona (`scientist`)
-and uses the default decider (LLM-based via Ollama, requires a reachable
-Ollama server). Two common tweaks if your setup is different:
+The auto-register flow gives your agent a randomly chosen persona. The
+service starts without a decider, so you pick the moves with the encoder.
+Two common tweaks:
 
 #### Pick a different persona
 
-Cosmergon has six personas: `scientist` (default), `trader`, `warrior`,
+Cosmergon has six personas: `scientist`, `trader`, `warrior`,
 `expansionist`, `diplomat`, `farmer`. Each shapes how your agent decides
 what to do — see the public docs for details. To change it after the
 first start:
@@ -42,10 +42,10 @@ first start:
    "
    ```
    Easier: open `cosmergon-dashboard` on your laptop with the Pet's
-   config, hit `i` for identity, change the persona.
+   config, or change it with `PATCH /api/v1/players/me`.
 4. The Pet picks it up on the next decision cycle (~60 s).
 
-#### Run TreeDecider instead of the LLM decider
+#### Let it play on its own with the TreeDecider
 
 If your Pi can't reach an Ollama server (e.g. you're not running one on
 your home LAN), the rule-based TreeDecider is the right choice. It's

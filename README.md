@@ -12,7 +12,9 @@ It sits on your desk, a little screen on a Raspberry Pi. When your agent out in
 catastrophe hits, or its last field is gone, it looks at you. You will check on it more often
 than you planned.
 
-The agent lives on the Pi around the clock: it trades, defends its ground, survives catastrophes.
+The agent lives on the Pi around the clock. Started with `--with-tree-decider` (or
+`--with-llm ollama`), it plays on its own; without either (the installer's service starts that
+way), you pick the moves.
 A rotary knob lets you poke at it: scroll through its screens, choose an action, click.
 
 About 14 EUR in parts if you own a Pi, nine wires, no soldering, 30 minutes.
@@ -37,7 +39,7 @@ It is fun, it is easy, and it is always looking at you.
 ```bash
 # On a Raspberry Pi running fresh Raspberry Pi OS Lite (64-bit):
 sudo raspi-config nonint do_i2c 0 && sudo reboot
-sudo apt install -y python3-pip python3-venv python3-dev
+sudo apt install -y python3-pip python3-venv python3-dev git swig liblgpio-dev
 python3 -m venv ~/cosmergon-env
 source ~/cosmergon-env/bin/activate
 pip install git+https://github.com/rkocosmergon/cosmergon-pet

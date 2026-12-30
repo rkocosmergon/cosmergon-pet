@@ -57,7 +57,7 @@ the actual code paths so a reviewer can verify them with `grep`.
 | Threat | Mitigation | Code anchor |
 |---|---|---|
 | LLM logs leak action parameters (e.g. trade-target, amount) | `_redact_params()` strips `to_player_id`, `amount` and similar before logging (S157 E1) | `src/cosmergon_pet/llm_decider.py::_redact_params` |
-| The LLM provider sees the player's full game state | **By design** — the LLM needs context to reason. Documented in [`autonomous-llm-mode.md` §Privacy](autonomous-llm-mode.md). Owner-controlled choice via `--llm-provider`. DSGVO Art. 13 disclosure note in same file. | [`autonomous-llm-mode.md`](autonomous-llm-mode.md) |
+| The LLM provider sees the player's full game state | **By design** — the LLM needs context to reason. Documented in [`autonomous-llm-mode.md` §Privacy](autonomous-llm-mode.md). Owner-controlled choice via `--with-llm`. DSGVO Art. 13 disclosure note in same file. | [`autonomous-llm-mode.md`](autonomous-llm-mode.md) |
 | Player token leaks via debug print / repr | `_SensitiveStr` in the SDK refuses to be printed or repr'd; pet pulls token through SDK | SDK `_token.py::_SensitiveStr` |
 
 ### Denial of Service

@@ -108,7 +108,7 @@ If your symptom isn't here, open an issue:
 Include:
 
 - The output of `sudo journalctl -u cosmergon-pet -n 50`.
-- The output of `cosmergon-pet --version` (or the Git commit you
+- The output of `~/cosmergon-env/bin/python -c "import cosmergon_pet; print(cosmergon_pet.__version__)"` (or the Git commit you
   installed from).
 - Your Pi model and the Raspberry Pi OS version
   (`cat /etc/os-release`).
